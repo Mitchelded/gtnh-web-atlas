@@ -1,5 +1,4 @@
-import { defaultLayers, layers, structureLayers } from "./features.js";
-import { readLevel } from "./save-meta.js";
+import { defaultLayers, layers } from "./features.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map");
@@ -29,8 +28,6 @@ let searchId = 0;
 let lastFrame;
 let signs = [];
 let gridSigns = new Map();
-let levelInfo;
-let levelVersion = 0;
 let marker;
 let gesture;
 let hoverPoint;
@@ -112,29 +109,37 @@ function describe({ x, z }) {
   return `X ${format.format(x)}   Z ${format.format(z)}${type}`;
 }
 
-function structuresAllowed() {
-  return !levelInfo || levelInfo.mapFeatures
-    && (!levelInfo.generator || levelInfo.generator.toUpperCase() === "RWG2_CONTINENTS");
-}
-
-function activeLayer(kind) {
-  return selectedLayers.has(kind) && (!structureLayers.has(kind) || structuresAllowed());
-}
-
-function mapSigns() {
-  if (!levelInfo || !activeLayer("spawn")) return signs;
-  return [...signs, { kind: "spawn", x: levelInfo.x, z: levelInfo.z }];
-}
-
 function describeSign(item) {
   const { name, note } = layers[item.kind];
+  if (item.vein) {
+    const forecast = item.vein.state === "empty" ? "Пустой центр жилы"
+      : `${oreName(item.vein)} · Y ${item.vein.minY}–${item.vein.maxY} · прогноз`;
+    return `${forecast} · X ${format.format(item.x)}  Z ${format.format(item.z)}`;
+  }
   return `${name} · X ${format.format(item.x)}  Z ${format.format(item.z)} · ${note}`;
+}
+
+function oreName(vein) {
+  return vein.name || vein.minerals[0] || vein.mix.replace(/^ore\.mix\./, "");
+}
+
+function veinDetails() {
+  const vein = marker?.vein;
+  $("vein-detail").hidden = !vein || !selectedLayers.has("ore");
+  if (!vein) return;
+  const empty = vein.state === "empty";
+  $("vein-name").textContent = empty ? "Пустой центр жилы" : `Прогноз жилы · ${oreName(vein)}`;
+  $("vein-minerals").textContent = empty ? "" : [...new Set(vein.minerals)].join(" · ");
+  $("vein-height").textContent = empty ? "" : `Слои Y ${vein.minY}–${vein.maxY}`;
+  $("vein-note").textContent = empty
+    ? `Проверка допуска GregTech: ${vein.roll} при пороге ${vein.chance}.`
+    : "Допуск пройден. Это первый вариант GregTech. Размещение зависит от породы и рельефа.";
 }
 
 function signAt(px, py) {
   let closest, best = 12 * 12;
-  for (const sign of mapSigns()) {
-    if (!activeLayer(sign.kind)) continue;
+  for (const sign of signs) {
+    if (!selectedLayers.has(sign.kind)) continue;
     const position = screen(sign.x, sign.z);
     const distance = (position.x - px) ** 2 + (position.y - py) ** 2;
     if (distance < best) {
@@ -144,7 +149,7 @@ function signAt(px, py) {
   }
   if (closest) return closest;
   const { x, z } = world(px, py);
-  return gridSigns.get(`${x >> 4},${z >> 4}`)?.find(sign => activeLayer(sign.kind));
+  return gridSigns.get(`${x >> 4},${z >> 4}`)?.find(sign => selectedLayers.has(sign.kind));
 }
 
 function hoverLabel(point) {
@@ -157,8 +162,8 @@ function hoverLabel(point) {
 function drawFeatures(width, height) {
   const block = 16 / view.scale;
   for (const entries of gridSigns.values()) {
-    for (const { kind, x, z } of entries) {
-      if (!activeLayer(kind)) continue;
+    for (const { kind, x, z, vein } of entries) {
+      if (!selectedLayers.has(kind)) continue;
       const position = screen(x, z);
       if (position.x < -block || position.y < -block || position.x > width + block || position.y > height + block) continue;
       if (kind === "slime") {
@@ -170,13 +175,13 @@ function drawFeatures(width, height) {
         if (block >= 6) context.strokeRect(position.x - side / 2, position.y - side / 2, side, side);
       } else {
         const size = clamp(block * .17, 1.4, 4);
-        context.fillStyle = "#7ee4ea";
+        context.fillStyle = vein?.state === "empty" ? "#77858b" : "#7ee4ea";
         context.fillRect(position.x - size / 2, position.y - size / 2, size, size);
       }
     }
   }
-  for (const sign of mapSigns()) {
-    if (!activeLayer(sign.kind)) continue;
+  for (const sign of signs) {
+    if (!selectedLayers.has(sign.kind)) continue;
     const { x, y } = screen(sign.x, sign.z);
     if (x < -14 || y < -14 || x > width + 14 || y > height + 14) continue;
     const { color, glyph } = layers[sign.kind];
@@ -264,7 +269,7 @@ function scheduleMap() {
 function askFeatures(first = world(0, 0), last = world(canvas.clientWidth, canvas.clientHeight)) {
   if (!worker) return;
   worker.postMessage({ type: "features", id: ++featureId, seed: view.seed,
-    layers: [...selectedLayers].filter(layer => layer !== "spawn" && activeLayer(layer)),
+    layers: [...selectedLayers],
     left: first.x, top: first.z, right: last.x, bottom: last.z });
   history.replaceState(null, "", hashUrl());
 }
@@ -339,6 +344,7 @@ function point(event) {
 function mark(position) {
   marker = position;
   $("copy").disabled = false;
+  veinDetails();
   draw();
 }
 
@@ -355,12 +361,10 @@ function navigate(seed, x, z) {
   if (seed !== view.seed) {
     if (searching) cancel();
     marker = lastFrame = undefined;
+    veinDetails();
     signs = [];
     gridSigns = new Map();
     featureId++;
-    levelInfo = undefined;
-    $("level").value = "";
-    $("level-status").textContent = "Откройте level.dat для точного спавна.";
     $("copy").disabled = true;
     $("results").replaceChildren();
     regionVersion++;
@@ -381,7 +385,6 @@ $("navigation").addEventListener("submit", event => {
     $("map-status").textContent = "Введите 64-битный целый сид и целые X/Z.";
     return;
   }
-  levelVersion++;
   navigate(seed, coordinate($("x").value), coordinate($("z").value));
 });
 
@@ -460,6 +463,7 @@ function drawLayerControls() {
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) selectedLayers.add(id);
       else selectedLayers.delete(id);
+      veinDetails();
       draw();
       askFeatures();
     });
@@ -473,39 +477,18 @@ function drawLayerControls() {
 
 $("layers-all").addEventListener("click", () => {
   for (const id of Object.keys(layers)) selectedLayers.add(id);
+  veinDetails();
   drawLayerControls();
   draw();
   askFeatures();
 });
 $("layers-none").addEventListener("click", () => {
   selectedLayers.clear();
+  veinDetails();
   drawLayerControls();
   draw();
   askFeatures();
 });
-$("choose-level").addEventListener("click", () => $("level").click());
-$("level").addEventListener("change", async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const version = ++levelVersion;
-  try {
-    const level = await readLevel(file);
-    if (version !== levelVersion) return;
-    navigate(level.seed, clamp(level.x, -edge, edge), clamp(level.z, -edge, edge));
-    levelInfo = level;
-    selectedLayers.add("spawn");
-    drawLayerControls();
-    mark({ kind: "spawn", x: level.x, z: level.z });
-    $("level-status").textContent = structuresAllowed()
-      ? "Сид и точный спавн прочитаны локально."
-      : "Спавн прочитан. Прогноз части строений отключён.";
-  } catch (error) {
-    if (version === levelVersion) $("level-status").textContent = error.message || "Не удалось прочитать level.dat.";
-  } finally {
-    if (version === levelVersion) $("level").value = "";
-  }
-});
-
 $("choose-regions").addEventListener("click", () => $("regions").click());
 $("regions").addEventListener("change", async event => {
   if (searching) cancel();

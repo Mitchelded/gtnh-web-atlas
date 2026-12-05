@@ -51,11 +51,14 @@
         <div class="layer-actions">
           <button type="button" class="quiet" id="layers-all">Все</button>
           <button type="button" class="quiet" id="layers-none">Снять</button>
-          <button type="button" class="quiet" id="choose-level">Открыть level.dat</button>
         </div>
-        <input type="file" id="level" accept=".dat" hidden>
-        <p id="level-status" class="note">Откройте level.dat для точного спавна.</p>
         <p id="layer-status" class="note" role="status"></p>
+        <section id="vein-detail" class="vein-detail" aria-live="polite" hidden>
+          <strong id="vein-name"></strong>
+          <p id="vein-minerals"></p>
+          <p id="vein-height"></p>
+          <p id="vein-note" class="note"></p>
+        </section>
       </details>
       <section class="panel">
         <h2>Найти блок</h2>

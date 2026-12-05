@@ -9,6 +9,7 @@ let search = null;
 let featureJob = null;
 let featureVersion = 0;
 let featureSources;
+let oreCatalog;
 let timer = false;
 let profilePromise;
 
@@ -109,8 +110,15 @@ async function openFeatures(data) {
     const clipped = { ...data, left: Math.max(-edge, data.left), right: Math.min(edge, data.right),
       top: Math.max(-edge, data.top), bottom: Math.min(edge, data.bottom) };
     const request = module.prepareFeatures(clipped);
+    let oreAt;
+    if (request.layers.includes("ore")) {
+      oreCatalog ??= Promise.all([import("./ore-veins.js"), load("./ore-catalog.json")]);
+      const [ore, catalog] = await oreCatalog;
+      if (ticket !== featureVersion) return;
+      oreAt = ore.orePredictor(data.seed, catalog);
+    }
     featureJob = { id: data.id, seed: data.seed, points: [], hidden: request.hidden,
-      iterator: module.featurePoints(request, settings, predict, id => names[id]?.name) };
+      iterator: module.featurePoints(request, settings, predict, id => names[id]?.name, oreAt) };
     schedule();
   } catch (error) {
     if (ticket === featureVersion) postMessage({

@@ -1,0 +1,299 @@
+{
+  "chance": 100,
+  "layers": [
+    {
+      "mix": "ore.mix.lignite",
+      "name": "Lignite Coal",
+      "weight": 160,
+      "minY": 80,
+      "maxY": 210,
+      "primaryId": 538,
+      "minerals": [
+        "Lignite Coal",
+        "Lignite Coal",
+        "Lignite Coal",
+        "Coal"
+      ]
+    },
+    {
+      "mix": "ore.mix.coal",
+      "name": "Coal",
+      "weight": 80,
+      "minY": 30,
+      "maxY": 80,
+      "primaryId": 535,
+      "minerals": [
+        "Coal",
+        "Coal",
+        "Coal",
+        "Lignite Coal"
+      ]
+    },
+    {
+      "mix": "ore.mix.magnetite",
+      "name": "Magnetite",
+      "weight": 160,
+      "minY": 60,
+      "maxY": 180,
+      "primaryId": 870,
+      "minerals": [
+        "Magnetite",
+        "Magnetite",
+        "Iron",
+        "Vanadium Magnetite"
+      ]
+    },
+    {
+      "mix": "ore.mix.gold",
+      "name": "Gold",
+      "weight": 160,
+      "minY": 30,
+      "maxY": 60,
+      "primaryId": 870,
+      "minerals": [
+        "Magnetite",
+        "Magnetite",
+        "Vanadium Magnetite",
+        "Gold"
+      ]
+    },
+    {
+      "mix": "ore.mix.iron",
+      "name": "Iron",
+      "weight": 120,
+      "minY": 10,
+      "maxY": 40,
+      "primaryId": 930,
+      "minerals": [
+        "Brown Limonite",
+        "Yellow Limonite",
+        "Banded Iron",
+        "Malachite"
+      ]
+    },
+    {
+      "mix": "ore.mix.cassiterite",
+      "name": "Cassiterite",
+      "weight": 50,
+      "minY": 60,
+      "maxY": 220,
+      "primaryId": 57,
+      "minerals": [
+        "Tin",
+        "Tin",
+        "Cassiterite",
+        "Tin"
+      ]
+    },
+    {
+      "mix": "ore.mix.copper",
+      "name": "Copper",
+      "weight": 80,
+      "minY": 5,
+      "maxY": 60,
+      "primaryId": 855,
+      "minerals": [
+        "Chalcopyrite",
+        "Iron",
+        "Pyrite",
+        "Copper"
+      ]
+    },
+    {
+      "mix": "ore.mix.salts",
+      "name": "Salts",
+      "weight": 50,
+      "minY": 50,
+      "maxY": 70,
+      "primaryId": 944,
+      "minerals": [
+        "Rock Salt",
+        "Salt",
+        "Lepidolite",
+        "Spodumene"
+      ]
+    },
+    {
+      "mix": "ore.mix.redstone",
+      "name": "Redstone",
+      "weight": 60,
+      "minY": 5,
+      "maxY": 40,
+      "primaryId": 810,
+      "minerals": [
+        "Redstone",
+        "Redstone",
+        "Ruby",
+        "Cinnabar"
+      ]
+    },
+    {
+      "mix": "ore.mix.soapstone",
+      "name": "Soapstone",
+      "weight": 40,
+      "minY": 20,
+      "maxY": 50,
+      "primaryId": 877,
+      "minerals": [
+        "Soapstone",
+        "Talc",
+        "Glauconite",
+        "Pentlandite"
+      ]
+    },
+    {
+      "mix": "ore.mix.manganese",
+      "name": "Manganese",
+      "weight": 20,
+      "minY": 20,
+      "maxY": 30,
+      "primaryId": 831,
+      "minerals": [
+        "Grossular",
+        "Spessartine",
+        "Pyrolusite",
+        "Tantalite"
+      ]
+    },
+    {
+      "mix": "ore.mix.diamond",
+      "name": "Diamond",
+      "weight": 40,
+      "minY": 5,
+      "maxY": 20,
+      "primaryId": 865,
+      "minerals": [
+        "Graphite",
+        "Graphite",
+        "Diamond",
+        "Coal"
+      ]
+    },
+    {
+      "mix": "ore.mix.apatite",
+      "name": "Apatite",
+      "weight": 60,
+      "minY": 40,
+      "maxY": 60,
+      "primaryId": 530,
+      "minerals": [
+        "Apatite",
+        "Apatite",
+        "Tricalcium Phosphate",
+        "Pyrochlore"
+      ]
+    },
+    {
+      "mix": "ore.mix.lapis",
+      "name": "Lapis",
+      "weight": 40,
+      "minY": 20,
+      "maxY": 50,
+      "primaryId": 524,
+      "minerals": [
+        "Lazurite",
+        "Sodalite",
+        "Lapis",
+        "Calcite"
+      ]
+    },
+    {
+      "mix": "ore.mix.oilsand",
+      "name": "Oil Sand",
+      "weight": 40,
+      "minY": 50,
+      "maxY": 80,
+      "primaryId": 878,
+      "minerals": [
+        "Oilsands",
+        "Oilsands",
+        "Oilsands",
+        "Oilsands"
+      ]
+    },
+    {
+      "mix": "ore.mix.coppertin",
+      "name": "Copper Tin",
+      "weight": 80,
+      "minY": 80,
+      "maxY": 200,
+      "primaryId": 855,
+      "minerals": [
+        "Chalcopyrite",
+        "Vermiculite",
+        "Cassiterite",
+        "Alunite"
+      ]
+    },
+    {
+      "mix": "ore.mix.mineralsand",
+      "name": "Mineral Sand",
+      "weight": 80,
+      "minY": 50,
+      "maxY": 60,
+      "primaryId": 935,
+      "minerals": [
+        "Basaltic Mineral Sand",
+        "Granitic Mineral Sand",
+        "Fullers Earth",
+        "Gypsum"
+      ]
+    },
+    {
+      "mix": "ore.mix.garnettin",
+      "name": "Garnet Tin",
+      "weight": 80,
+      "minY": 50,
+      "maxY": 60,
+      "primaryId": 937,
+      "minerals": [
+        "Cassiterite Sand",
+        "Garnet Sand",
+        "Asbestos",
+        "Diatomite"
+      ]
+    },
+    {
+      "mix": "ore.mix.kaolinitezeolite",
+      "name": "Kaolinite Zeolite",
+      "weight": 60,
+      "minY": 50,
+      "maxY": 70,
+      "primaryId": 929,
+      "minerals": [
+        "Kaolinite",
+        "Zeolite",
+        "Fullers Earth",
+        "Glauconite Sand"
+      ]
+    },
+    {
+      "mix": "ore.mix.mica",
+      "name": "Mica",
+      "weight": 20,
+      "minY": 20,
+      "maxY": 40,
+      "primaryId": 924,
+      "minerals": [
+        "Kyanite",
+        "Mica",
+        "Cassiterite",
+        "Pollucite"
+      ]
+    },
+    {
+      "mix": "ore.mix.dolomite",
+      "name": "Dolomite",
+      "weight": 40,
+      "minY": 150,
+      "maxY": 200,
+      "primaryId": 914,
+      "minerals": [
+        "Dolomite",
+        "Wollastonite",
+        "Trona",
+        "Andradite"
+      ]
+    }
+  ]
+}

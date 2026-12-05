@@ -1,16 +1,14 @@
 // Seed rules from the installed 1.7.10 generators. This module never opens or generates chunks.
 export const layers = Object.freeze({
-  spawn: { name: "Спавн мира", glyph: "✦", color: "#f7e598", note: "Координаты из level.dat" },
   village: { name: "Деревни", glyph: "⌂", color: "#ffd397", note: "Кандидат Village Names · зависит от биома и рельефа" },
   stronghold: { name: "Крепости", glyph: "◈", color: "#cfb9ff", note: "Крепость с порталом в Край · глубина и вход не рассчитаны" },
   mineshaft: { name: "Заброшенные шахты", glyph: "╫", color: "#f2ad98", note: "Стартовый чанк обычной шахты 1.7.10" },
   portal: { name: "Разрушенные порталы", glyph: "▣", color: "#f2a9fa", note: "Точка попытки Et Futurum · итог зависит от поверхности" },
   slime: { name: "Слайм-чанки", glyph: "▦", color: "#a6f170", note: "Чанк для подземного спавна слизней" },
-  ore: { name: "Сетка жил GregTech", glyph: "◆", color: "#7ee4ea", note: "Центр сетки 3×3 · тип руды и наличие жилы не рассчитаны" },
+  ore: { name: "Рудные жилы GregTech", glyph: "◆", color: "#7ee4ea", note: "Прогноз состава и высоты по сиду · щёлкните по центру жилы" },
 });
 
 export const defaultLayers = ["village", "stronghold", "portal"];
-export const structureLayers = new Set(["village", "stronghold", "mineshaft"]);
 const multiplier = 0x5deece66dn;
 const mask = (1n << 48n) - 1n;
 const regionX = 341873128712n;
@@ -86,7 +84,7 @@ export function mapGenMultipliers(seed) {
 }
 
 // Yield between chunks so the worker can interrupt a sweep when the viewport changes.
-export function* featurePoints(request, settings, biomeAt, biomeName) {
+export function* featurePoints(request, settings, biomeAt, biomeName, oreAt) {
   const selected = new Set(request.layers);
   const seed = BigInt(request.seed);
   const rng = new JavaRandom(0n);
@@ -112,7 +110,9 @@ export function* featurePoints(request, settings, biomeAt, biomeName) {
   for (let cx = Math.floor(request.left / 16) - 1; cx <= Math.floor(request.right / 16); cx++) {
     for (let cz = Math.floor(request.top / 16) - 1; cz <= Math.floor(request.bottom / 16); cz++) {
       if (selected.has("slime") && isSlimeChunk(seed, cx, cz, rng)) yield start("slime", cx, cz);
-      if (selected.has("ore") && isOreChunk(cx, cz)) yield start("ore", cx, cz);
+      if (selected.has("ore") && isOreChunk(cx, cz)) {
+        yield { ...start("ore", cx, cz), vein: oreAt(cx, cz) };
+      }
       if (selected.has("mineshaft") && mineshaftStart(seed, cx, cz, mx, mz, settings.mineshaftChance, rng)) {
         yield start("mineshaft", cx, cz);
       }
