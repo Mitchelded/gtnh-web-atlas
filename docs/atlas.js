@@ -1,4 +1,5 @@
 import { defaultLayers, layers } from "./features.js";
+import { matchingVeins, oreStyle } from "./ore-search.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("map");
@@ -36,6 +37,10 @@ let headers = new Map();
 let hasRegionFolder = false;
 let regionVersion = 0;
 let searching = false;
+let oreSearching = false;
+let oreSearchId = 0;
+let oreTypes = [];
+let oreMatches = new Set();
 let worker;
 
 function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
@@ -113,7 +118,7 @@ function describeSign(item) {
   const { name, note } = layers[item.kind];
   if (item.vein) {
     const forecast = item.vein.state === "empty" ? "Пустой центр жилы"
-      : `${oreName(item.vein)} · Y ${item.vein.minY}–${item.vein.maxY} · прогноз`;
+      : `${oreStyle(item.vein).label} · Y ${item.vein.minY}–${item.vein.maxY} · прогноз`;
     return `${forecast} · X ${format.format(item.x)}  Z ${format.format(item.z)}`;
   }
   return `${name} · X ${format.format(item.x)}  Z ${format.format(item.z)} · ${note}`;
@@ -128,6 +133,7 @@ function veinDetails() {
   $("vein-detail").hidden = !vein || !selectedLayers.has("ore");
   if (!vein) return;
   const empty = vein.state === "empty";
+  $("vein-detail").style.setProperty("--vein-color", oreStyle(vein).color);
   $("vein-name").textContent = empty ? "Пустой центр жилы" : `Прогноз жилы · ${oreName(vein)}`;
   $("vein-minerals").textContent = empty ? "" : [...new Set(vein.minerals)].join(" · ");
   $("vein-height").textContent = empty ? "" : `Слои Y ${vein.minY}–${vein.maxY}`;
@@ -138,6 +144,17 @@ function veinDetails() {
 
 function signAt(px, py) {
   let closest, best = 12 * 12;
+  const { x, z } = world(px, py);
+  const atPoint = gridSigns.get(`${x >> 4},${z >> 4}`)?.filter(sign => selectedLayers.has(sign.kind)) ?? [];
+  const ore = atPoint.find(sign => sign.kind === "ore");
+  if (ore) {
+    const position = screen(ore.x, ore.z);
+    const distance = (position.x - px) ** 2 + (position.y - py) ** 2;
+    if (distance <= 36) {
+      closest = ore;
+      best = distance;
+    }
+  }
   for (const sign of signs) {
     if (!selectedLayers.has(sign.kind)) continue;
     const position = screen(sign.x, sign.z);
@@ -148,8 +165,7 @@ function signAt(px, py) {
     }
   }
   if (closest) return closest;
-  const { x, z } = world(px, py);
-  return gridSigns.get(`${x >> 4},${z >> 4}`)?.find(sign => selectedLayers.has(sign.kind));
+  return ore ?? atPoint[0];
 }
 
 function hoverLabel(point) {
@@ -174,9 +190,7 @@ function drawFeatures(width, height) {
         context.fillRect(position.x - side / 2, position.y - side / 2, side, side);
         if (block >= 6) context.strokeRect(position.x - side / 2, position.y - side / 2, side, side);
       } else {
-        const size = clamp(block * .17, 1.4, 4);
-        context.fillStyle = vein?.state === "empty" ? "#77858b" : "#7ee4ea";
-        context.fillRect(position.x - size / 2, position.y - size / 2, size, size);
+        drawVein(position, vein, block);
       }
     }
   }
@@ -198,6 +212,35 @@ function drawFeatures(width, height) {
     context.textBaseline = "middle";
     context.fillText(glyph, x, y + .5);
   }
+}
+
+function drawVein({ x, y }, vein, block) {
+  const matching = oreMatches.has(vein?.mix);
+  const size = clamp(block * .24, 2.4, 5.3) + (matching ? 1.3 : 0);
+  const { color, code } = oreStyle(vein ?? {});
+  context.globalAlpha = oreMatches.size && !matching ? .28 : 1;
+  context.beginPath();
+  context.moveTo(x, y - size);
+  context.lineTo(x + size, y);
+  context.lineTo(x, y + size);
+  context.lineTo(x - size, y);
+  context.closePath();
+  context.fillStyle = color;
+  context.fill();
+  context.strokeStyle = matching ? "#fff6d0" : "#203033";
+  context.lineWidth = matching ? 1.8 : 1;
+  context.stroke();
+  if (block >= 10 && code && (!oreMatches.size || matching)) {
+    context.font = "700 10px ui-monospace, monospace";
+    context.textAlign = "center";
+    context.textBaseline = "top";
+    context.strokeStyle = "#19292b";
+    context.lineWidth = 2.5;
+    context.strokeText(code, x, y + size + 2);
+    context.fillStyle = color;
+    context.fillText(code, x, y + size + 2);
+  }
+  context.globalAlpha = 1;
 }
 
 function draw() {
@@ -357,9 +400,19 @@ function cancel() {
   $("search-status").textContent = "Поиск отменён.";
 }
 
+function cancelOreSearch() {
+  worker?.postMessage({ type: "cancel-ore" });
+  oreSearchId++;
+  oreSearching = false;
+  $("ore-start").disabled = false;
+  $("ore-cancel").disabled = true;
+  $("ore-status").textContent = "Поиск жил отменён.";
+}
+
 function navigate(seed, x, z) {
   if (seed !== view.seed) {
     if (searching) cancel();
+    if (oreSearching) cancelOreSearch();
     marker = lastFrame = undefined;
     veinDetails();
     signs = [];
@@ -367,6 +420,8 @@ function navigate(seed, x, z) {
     featureId++;
     $("copy").disabled = true;
     $("results").replaceChildren();
+    $("ore-results").replaceChildren();
+    $("ore-status").textContent = "Поиск от центра карты по сиду.";
     regionVersion++;
     headers = new Map();
     if (hasRegionFolder) $("region-status").textContent = "Сид сменился. Выберите папку region этого мира.";
@@ -464,6 +519,7 @@ function drawLayerControls() {
       if (checkbox.checked) selectedLayers.add(id);
       else selectedLayers.delete(id);
       veinDetails();
+      $("ore-legend-panel").hidden = !selectedLayers.has("ore");
       draw();
       askFeatures();
     });
@@ -478,6 +534,7 @@ function drawLayerControls() {
 $("layers-all").addEventListener("click", () => {
   for (const id of Object.keys(layers)) selectedLayers.add(id);
   veinDetails();
+  $("ore-legend-panel").hidden = false;
   drawLayerControls();
   draw();
   askFeatures();
@@ -485,6 +542,7 @@ $("layers-all").addEventListener("click", () => {
 $("layers-none").addEventListener("click", () => {
   selectedLayers.clear();
   veinDetails();
+  $("ore-legend-panel").hidden = true;
   drawLayerControls();
   draw();
   askFeatures();
@@ -492,6 +550,7 @@ $("layers-none").addEventListener("click", () => {
 $("choose-regions").addEventListener("click", () => $("regions").click());
 $("regions").addEventListener("change", async event => {
   if (searching) cancel();
+  if (oreSearching) cancelOreSearch();
   const version = ++regionVersion;
   const files = [...event.target.files].filter(file => /^r\.-?\d+\.-?\d+\.mca$/i.test(file.name));
   const next = new Map();
@@ -516,6 +575,115 @@ $("regions").addEventListener("change", async event => {
     ? `Регионов: ${format.format(headers.size)}. Прочитаны локально.${errors ? ` Пропущено: ${errors}.` : ""}`
     : "Подходящих файлов .mca нет. Поиск по сиду доступен без фильтра сохранённых чанков.";
 });
+
+function updateOreFilter() {
+  oreMatches = matchingVeins(oreQuery(), oreTypes);
+  draw();
+}
+
+function oreQuery() {
+  const field = $("ore-query");
+  return field.dataset.mix || field.value.trim();
+}
+
+function showOreLayer() {
+  if (selectedLayers.has("ore")) return;
+  selectedLayers.add("ore");
+  $("ore-legend-panel").hidden = false;
+  drawLayerControls();
+  askFeatures();
+}
+
+function showOreCatalog(catalog) {
+  oreTypes = catalog.layers;
+  const sorted = [...oreTypes].sort((a, b) => oreStyle(a).label.localeCompare(oreStyle(b).label, "ru"));
+  const words = new Set(sorted.flatMap(layer => [oreStyle(layer).label, layer.name, ...layer.minerals]));
+  $("ore-names").replaceChildren(...[...words].filter(Boolean).map(value => {
+    const option = document.createElement("option");
+    option.value = value;
+    return option;
+  }));
+  $("ore-legend").replaceChildren(...sorted.map(layer => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    const icon = document.createElement("i");
+    const { color, code, label } = oreStyle(layer);
+    button.type = "button";
+    button.title = layer.minerals.join(" · ");
+    icon.className = "ore-dot";
+    icon.style.background = color;
+    button.append(icon, document.createTextNode(`${code} · ${label}`));
+    button.addEventListener("click", () => {
+      $("ore-query").value = label;
+      $("ore-query").dataset.mix = layer.mix;
+      updateOreFilter();
+      $("ore-search").requestSubmit();
+    });
+    row.append(button);
+    return row;
+  }));
+  updateOreFilter();
+}
+
+$("ore-query").addEventListener("input", event => {
+  delete event.target.dataset.mix;
+  updateOreFilter();
+});
+$("ore-search").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!worker || oreSearching) return;
+  const query = oreQuery();
+  const wanted = $("ore-radius").value.trim();
+  if (!query || !/^\d+$/.test(wanted) || Number(wanted) < 16) {
+    $("ore-status").textContent = "Укажите жилу или руду и радиус от 16 блоков.";
+    return;
+  }
+  const radius = Math.min(edge, Number(wanted));
+  $("ore-radius").value = String(radius);
+  oreSearching = true;
+  $("ore-start").disabled = true;
+  $("ore-cancel").disabled = false;
+  $("ore-status").textContent = "Проверяю центры жил…";
+  $("ore-results").replaceChildren();
+  showOreLayer();
+  updateOreFilter();
+  worker.postMessage({ type: "ore-search", id: ++oreSearchId, seed: view.seed, query, radius,
+    x: Math.round(view.x), z: Math.round(view.z), headers });
+});
+$("ore-cancel").addEventListener("click", cancelOreSearch);
+
+function oreSearchData(data) {
+  if (data.id !== oreSearchId) return;
+  if (data.done) {
+    oreSearching = false;
+    $("ore-start").disabled = false;
+    $("ore-cancel").disabled = true;
+  }
+  $("ore-results").replaceChildren(...data.results.map(result => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    const details = document.createElement("small");
+    const minerals = document.createElement("small");
+    const { label, color } = oreStyle(result.vein);
+    button.type = "button";
+    button.style.setProperty("--vein-color", color);
+    button.textContent = label;
+    details.textContent = `X ${result.x} · Z ${result.z} · Y ${result.vein.minY}–${result.vein.maxY} · ${format.format(Math.round(Math.sqrt(result.distance)))} бл.`;
+    minerals.textContent = [...new Set(result.vein.minerals)].join(" · ");
+    button.append(details, minerals);
+    button.addEventListener("click", () => {
+      showOreLayer();
+      view.scale = Math.min(view.scale, 1.5);
+      mark(result);
+      move(result.x - view.x, result.z - view.z);
+    });
+    row.append(button);
+    return row;
+  }));
+  $("ore-status").textContent = !data.types ? "Такой жилы или руды в справочнике нет."
+    : data.done && !data.results.length ? "В пределах радиуса прогнозируемых жил этого типа нет."
+      : `Проверено центров: ${format.format(data.checked)} · ${data.done ? "ближайшие прогнозы" : "ищу…"}`;
+}
 
 $("search").addEventListener("submit", event => {
   event.preventDefault();
@@ -573,6 +741,13 @@ function searchData(data) {
 async function boot() {
   centerFields();
   drawLayerControls();
+  $("ore-legend-panel").hidden = !selectedLayers.has("ore");
+  fetch("./ore-catalog.json").then(response => {
+    if (!response.ok) throw new Error("Справочник жил недоступен");
+    return response.json();
+  }).then(showOreCatalog).catch(error => {
+    $("ore-status").textContent = error.message;
+  });
   try {
     const response = await fetch("./biomes.json");
     if (!response.ok) throw new Error("Таблица биомов недоступна");
@@ -582,6 +757,7 @@ async function boot() {
       if (data.type === "map") mapData(data);
       else if (data.type === "features") featuresData(data);
       else if (data.type === "search") searchData(data);
+      else if (data.type === "ore-search") oreSearchData(data);
       else if (data.type === "error" && data.section === "map" && data.id === mapId) {
         $("map-status").textContent = "Ошибка расчёта карты.";
         console.error(data.message);
@@ -591,6 +767,9 @@ async function boot() {
       } else if (data.type === "error" && data.section === "search" && data.id === searchId) {
         cancel();
         $("search-status").textContent = data.message;
+      } else if (data.type === "error" && data.section === "ore-search" && data.id === oreSearchId) {
+        cancelOreSearch();
+        $("ore-status").textContent = data.message;
       }
     });
     worker.addEventListener("error", event => {

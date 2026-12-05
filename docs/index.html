@@ -59,7 +59,27 @@
           <p id="vein-height"></p>
           <p id="vein-note" class="note"></p>
         </section>
+        <details id="ore-legend-panel" class="ore-legend-panel" hidden>
+          <summary>Цвета рудных жил</summary>
+          <ul id="ore-legend" class="ore-legend"></ul>
+        </details>
       </details>
+      <section class="panel">
+        <h2>Найти рудную жилу</h2>
+        <form id="ore-search">
+          <label>Жила или руда<input id="ore-query" placeholder="Например, олово" list="ore-names" maxlength="100"></label>
+          <datalist id="ore-names"></datalist>
+          <div class="fields">
+            <label>Радиус, блоков<input id="ore-radius" inputmode="numeric" value="4096" maxlength="24"></label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="primary" id="ore-start">Найти ближайшие</button>
+            <button type="button" class="quiet" id="ore-cancel" disabled>Отмена</button>
+          </div>
+        </form>
+        <p id="ore-status" class="note" role="status">Поиск от центра карты по сиду.</p>
+        <ol id="ore-results" class="results ore-results" aria-label="Найденные рудные жилы"></ol>
+      </section>
       <section class="panel">
         <h2>Найти блок</h2>
         <form id="search">

@@ -66,6 +66,13 @@ canvas:active { cursor: grabbing; }
 #layer-status:empty { display: none; }
 .vein-detail { border-left: 2px solid #7ee4ea; margin-top: 10px; padding: 3px 0 3px 9px; }
 .vein-detail p { margin: 3px 0 0; font-size: 13px; }
+.ore-legend-panel { margin-top: 9px; }
+.ore-legend-panel summary { font-size: 13px; color: var(--muted); font-weight: normal; }
+.ore-legend { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 220px; overflow: auto; }
+.ore-legend button { width: 100%; min-height: 28px; font-size: 12px; padding: 4px 5px; text-align: left; white-space: normal; }
+.ore-dot { width: 9px; height: 9px; display: inline-block; transform: rotate(45deg); border: 1px solid #223039; margin: 0 6px 0 2px; }
+.ore-results { max-height: 362px; overflow-y: auto; }
+.ore-results button { border-left: 3px solid var(--vein-color); }
 .fields { margin-top: 10px; }
 .fields label { flex: 1; min-width: 0; }
 .folder { display: inline-flex; align-items: center; margin-top: 12px; color: var(--text); }

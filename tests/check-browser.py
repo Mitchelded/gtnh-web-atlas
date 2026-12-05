@@ -100,12 +100,42 @@ def main(executable, capture_path):
                 page.locator("#search-start").click()
                 page.wait_for_function("document.querySelector('#cancel').disabled", timeout=45_000)
                 assert f"X {x} · Z {z} ·" not in page.locator("#results").inner_text()
+            page.locator("#seed").fill("-558190010725359702")
+            page.locator("#x").fill("0")
+            page.locator("#z").fill("0")
+            page.locator("#navigation button").click()
+            page.locator("#ore-query").fill("Гранат и олово")
+            page.locator("#ore-radius").fill("512")
+            page.locator("#ore-start").click()
+            target = page.locator("#ore-results button").filter(has_text="X 24 · Z 24")
+            target.wait_for(timeout=20_000)
+            page.wait_for_function("document.querySelector('#ore-cancel').disabled", timeout=20_000)
+            assert page.locator("#ore-results button").count() <= 12
+            target.click()
+            assert page.locator("#x").input_value() == "24"
+            assert page.locator("#z").input_value() == "24"
+            assert page.locator("#vein-name").inner_text() == "Прогноз жилы · Garnet Tin"
+            assert page.locator("#vein-height").inner_text() == "Слои Y 50–58"
+            page.set_viewport_size({"width": 1400, "height": 1030})
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_function("document.querySelector('#map-status').textContent === ''", timeout=45_000)
+            page.screenshot(path=capture_path)
+            with tempfile.TemporaryDirectory() as temp:
+                region = Path(temp)
+                header = bytearray(4096)
+                header[132:136] = b"\0\0\x02\x01"  # center X 24, Z 24 is chunk 1,1
+                (region / "r.0.0.mca").write_bytes(header)
+                page.locator("#regions").set_input_files(region)
+                page.wait_for_function("document.querySelector('#region-status').textContent.includes('Регионов: 1')")
+                page.locator("#ore-start").click()
+                page.wait_for_function("document.querySelector('#ore-cancel').disabled", timeout=20_000)
+                assert "X 24 · Z 24" not in page.locator("#ore-results").inner_text()
             page.set_viewport_size({"width": 390, "height": 800})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors
             browser.close()
         server.shutdown()
-    print("PASS: prefixed URLs, atlas, drag, zoom, structures and ore forecasts from seed alone, block search, Anvil header filter and mobile layout")
+    print("PASS: prefixed URLs, atlas, drag, zoom, seed-only structures, nearest-vein search and navigation, block search, Anvil header filter and mobile layout")
 
 
 if __name__ == "__main__":

@@ -6,12 +6,26 @@ const cache = new Map();
 let activeSeed = null;
 let viewJobs = [];
 let search = null;
+let oreSearch = null;
+let oreSearchVersion = 0;
 let featureJob = null;
 let featureVersion = 0;
 let featureSources;
 let oreCatalog;
 let timer = false;
 let profilePromise;
+const oreResultsLimit = 12;
+
+async function load(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error("Справочник карты недоступен");
+  return response.json();
+}
+
+function oreSources() {
+  oreCatalog ??= Promise.all([import("./ore-veins.js"), load("./ore-catalog.json")]);
+  return oreCatalog;
+}
 
 function selectSeed(seed) {
   if (activeSeed === seed) return;
@@ -49,7 +63,7 @@ function schedule() {
 
 function work() {
   timer = false;
-  const job = viewJobs[0] ?? featureJob ?? search;
+  const job = viewJobs[0] ?? featureJob ?? oreSearch ?? search;
   if (!job) return;
   try {
     const deadline = performance.now() + 16;
@@ -67,17 +81,20 @@ function work() {
       }
     } else if (featureJob) {
       featuresSlice(job, deadline);
+    } else if (oreSearch) {
+      oreSearchSlice(job, deadline);
     } else {
       searchSlice(job, deadline);
     }
   } catch (error) {
-    const section = viewJobs[0] ? "map" : featureJob ? "features" : "search";
+    const section = viewJobs[0] ? "map" : featureJob ? "features" : oreSearch ? "ore-search" : "search";
     postMessage({ type: "error", id: job.id, section, message: String(error) });
     if (viewJobs[0]) viewJobs = [];
     else if (featureJob) featureJob = null;
+    else if (oreSearch) oreSearch = null;
     else search = null;
   }
-  if (viewJobs.length || featureJob || search) schedule();
+  if (viewJobs.length || featureJob || oreSearch || search) schedule();
 }
 
 function featuresSlice(job, deadline) {
@@ -97,11 +114,6 @@ async function openFeatures(data) {
   const ticket = ++featureVersion;
   featureJob = null;
   try {
-    const load = async path => {
-      const response = await fetch(path);
-      if (!response.ok) throw new Error("Слой объектов недоступен");
-      return response.json();
-    };
     featureSources ??= Promise.all([
       import("./features.js"), load("./feature-settings.json"), load("./biomes.json"),
     ]);
@@ -112,8 +124,7 @@ async function openFeatures(data) {
     const request = module.prepareFeatures(clipped);
     let oreAt;
     if (request.layers.includes("ore")) {
-      oreCatalog ??= Promise.all([import("./ore-veins.js"), load("./ore-catalog.json")]);
-      const [ore, catalog] = await oreCatalog;
+      const [ore, catalog] = await oreSources();
       if (ticket !== featureVersion) return;
       oreAt = ore.orePredictor(data.seed, catalog);
     }
@@ -124,6 +135,51 @@ async function openFeatures(data) {
     if (ticket === featureVersion) postMessage({
       type: "error", section: "features", id: data.id, message: String(error),
     });
+  }
+}
+
+async function startOreSearch(data) {
+  const version = ++oreSearchVersion;
+  oreSearch = null;
+  try {
+    const [[ore, catalog], lookup] = await Promise.all([oreSources(), import("./ore-search.js")]);
+    if (version !== oreSearchVersion) return;
+    const matches = lookup.matchingVeins(data.query, catalog.layers);
+    oreSearch = { ...data, matches, checked: 0, results: [], reported: 0,
+      points: lookup.oreCenters(data.x, data.z, data.radius), oreAt: ore.orePredictor(data.seed, catalog) };
+    schedule();
+  } catch (error) {
+    if (version === oreSearchVersion) {
+      postMessage({ type: "error", id: data.id, section: "ore-search", message: String(error) });
+    }
+  }
+}
+
+function reportOreSearch(job, done) {
+  postMessage({ type: "ore-search", id: job.id, done, results: job.results,
+    checked: job.checked, types: job.matches.size });
+}
+
+function oreSearchSlice(job, deadline) {
+  do {
+    const { value: point, done } = job.points.next();
+    const limit = job.results.length === oreResultsLimit ? job.results.at(-1).distance : Infinity;
+    if (!job.matches.size || done || point.bound > limit) {
+      reportOreSearch(job, true);
+      oreSearch = null;
+      return;
+    }
+    if (point.bound !== undefined || point.distance > limit) continue;
+    job.checked++;
+    const vein = job.oreAt(point.x >> 4, point.z >> 4);
+    if (vein.state !== "candidate" || !job.matches.has(vein.mix) || saved(job.headers, point.x, point.z)) continue;
+    job.results.push({ ...point, kind: "ore", vein });
+    job.results.sort((a, b) => a.distance - b.distance || a.x - b.x || a.z - b.z);
+    if (job.results.length > oreResultsLimit) job.results.pop();
+  } while (performance.now() < deadline);
+  if (performance.now() - job.reported > 200) {
+    reportOreSearch(job, false);
+    job.reported = performance.now();
   }
 }
 
@@ -243,6 +299,11 @@ onmessage = async ({ data }) => {
     schedule();
   } else if (data.type === "features") {
     openFeatures(data);
+  } else if (data.type === "ore-search") {
+    startOreSearch(data);
+  } else if (data.type === "cancel-ore") {
+    oreSearchVersion++;
+    oreSearch = null;
   } else if (data.type === "cancel") {
     searchVersion++;
     search = null;
