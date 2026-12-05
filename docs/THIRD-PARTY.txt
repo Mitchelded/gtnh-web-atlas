@@ -1,0 +1,22 @@
+RWG2 2.0.9, GT New Horizons and the Realistic World Gen contributors
+GPL version 3. Pinned upstream source commit:
+https://github.com/GTNewHorizons/Realistic-World-Gen-2/tree/51cbb3b5138148861c06c87581e06932327cb599
+The browser adaptation retains the biome layout and noise classes, replaces
+Minecraft and Forge dependencies with data-only adapters, and supplies a
+deterministic implementation of the Java seeded random algorithm. The
+corresponding adaptation sources are in engine-source.zip and the project.
+
+TeaVM 0.12.3, copyright Alexey Andreev and contributors
+Apache License 2.0.
+https://github.com/konsoletyper/teavm/tree/0.12.3
+https://www.apache.org/licenses/LICENSE-2.0
+https://repo.maven.apache.org/maven2/org/teavm/teavm-classlib/0.12.3/teavm-classlib-0.12.3-sources.jar
+
+Trove4j 3.0.3, Trove contributors
+GNU Lesser General Public License 2.1.
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+https://repo.maven.apache.org/maven2/net/sf/trove4j/trove4j/3.0.3/trove4j-3.0.3-sources.jar
+
+The Maven build accepts a replacement build of Trove at the dependency version
+in pom.xml, allowing the JavaScript output to be regenerated with a modified
+library. Upstream license texts are included in third-party-licenses.

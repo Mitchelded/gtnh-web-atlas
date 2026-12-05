@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Интерактивная карта биомов GT New Horizons по сиду. RWG2 Continents, без генерации чанков.">
+  <title>Атлас GTNH — карта биомов по сиду</title>
+  <link rel="stylesheet" href="./atlas.css">
+  <script type="module" src="./atlas.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <div><h1>Атлас GTNH</h1><p>GT New Horizons 2.9.2 · RWG2 Continents</p></div>
+    </div>
+    <button class="quiet" id="share" type="button">Скопировать ссылку</button>
+  </header>
+  <main>
+    <section class="atlas" aria-label="Карта биомов">
+      <div class="map-frame">
+        <form id="navigation" class="navigation">
+          <label class="seed-field">Сид мира<input id="seed" inputmode="numeric" spellcheck="false" maxlength="20"></label>
+          <div class="coordinates">
+            <label>X<input id="x" inputmode="numeric" value="0" maxlength="9"></label>
+            <label>Z<input id="z" inputmode="numeric" value="0" maxlength="9"></label>
+          </div>
+          <button type="submit" class="primary">Перейти</button>
+        </form>
+        <div id="viewport" class="viewport">
+          <canvas id="map" tabindex="0" aria-label="Карта. Стрелки перемещают её, клавиши плюс и минус меняют масштаб."></canvas>
+          <span id="map-status" class="map-status" role="status">Загрузка расчёта биомов…</span>
+          <div class="zoom" aria-label="Масштаб">
+            <button type="button" id="zoom-in" aria-label="Увеличить">+</button>
+            <button type="button" id="zoom-out" aria-label="Уменьшить">−</button>
+          </div>
+          <div id="scale" class="scale" aria-hidden="true"></div>
+        </div>
+        <div class="map-footer">
+          <span id="hover">Наведите курсор на карту, чтобы увидеть биом.</span>
+          <button id="copy" class="quiet" type="button" disabled>Копировать X/Z</button>
+        </div>
+      </div>
+      <p class="map-hint">Перетаскивание перемещает карту, колесо меняет масштаб, щелчок ставит метку.</p>
+    </section>
+    <aside class="sidebar">
+      <section class="panel">
+        <h2>Найти блок</h2>
+        <form id="search">
+          <label>Блок<input id="block" placeholder="Например, песок" value="песок" maxlength="100"></label>
+          <div class="fields">
+            <label>Радиус, блоков<input id="radius" inputmode="numeric" value="4096" maxlength="24"></label>
+            <label>Порог, %<input id="threshold" type="number" min="1" max="100" value="50"></label>
+          </div>
+          <button type="button" class="folder quiet" id="choose-regions">Выбрать папку region</button>
+          <input type="file" id="regions" webkitdirectory multiple hidden>
+          <p id="region-status" class="note">Папка исключает сохранённые чанки. Файлы читаются здесь, в браузере.</p>
+          <div class="actions">
+            <button class="primary" type="submit" id="search-start">Искать от центра</button>
+            <button type="button" class="quiet" id="cancel" disabled>Отмена</button>
+          </div>
+        </form>
+        <p id="search-status" class="note" role="status">Покрытие оценивается по справочнику биомов.</p>
+        <ol id="results" class="results" aria-label="Найденные биомы"></ol>
+      </section>
+      <section class="panel legend-panel">
+        <h2>Биомы в кадре</h2>
+        <ul id="legend" class="legend"></ul>
+      </section>
+    </aside>
+  </main>
+  <footer class="site-footer">
+    <span>Прогноз размещения биомов. Чанки не создаются.</span>
+    <a href="./about.html">Точность и исходники</a>
+  </footer>
+</body>
+</html>
