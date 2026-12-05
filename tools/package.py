@@ -1,11 +1,11 @@
 """Package the verified site and corresponding source with no workspace files."""
+import argparse
 from pathlib import Path
 import shutil
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT.parent / "build"
 
 
 def archive(destination, entries):
@@ -15,6 +15,10 @@ def archive(destination, entries):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source-only", action="store_true", help="refresh only the source download served by Pages")
+    parser.add_argument("--output", type=Path, default=ROOT / "target/gtnh-web-atlas-github-pages.zip")
+    options = parser.parse_args()
     docs = ROOT / "docs"
     shutil.copyfile(ROOT / "LICENSE", docs / "LICENSE")
     static = [path for path in docs.rglob("*")
@@ -26,8 +30,9 @@ def main():
     if not (docs / "biomes-engine.js").is_file():
         raise FileNotFoundError("Run mvn package first")
     archive(docs / "engine-source.zip", source + static)
-    archive(BUILD / "gtnh-web-atlas-github-pages.zip",
-            source + [file for file in docs.rglob("*") if file.is_file()])
+    if not options.source_only:
+        options.output.parent.mkdir(parents=True, exist_ok=True)
+        archive(options.output, source + [file for file in docs.rglob("*") if file.is_file()])
 
 
 if __name__ == "__main__":

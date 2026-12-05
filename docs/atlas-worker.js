@@ -6,6 +6,9 @@ const cache = new Map();
 let activeSeed = null;
 let viewJobs = [];
 let search = null;
+let featureJob = null;
+let featureVersion = 0;
+let featureSources;
 let timer = false;
 let profilePromise;
 
@@ -45,7 +48,7 @@ function schedule() {
 
 function work() {
   timer = false;
-  const job = viewJobs[0] ?? search;
+  const job = viewJobs[0] ?? featureJob ?? search;
   if (!job) return;
   try {
     const deadline = performance.now() + 16;
@@ -61,15 +64,59 @@ function work() {
         viewJobs.shift();
         postMessage({ ...job, type: "map", complete: !viewJobs.length }, [ids.buffer]);
       }
+    } else if (featureJob) {
+      featuresSlice(job, deadline);
     } else {
       searchSlice(job, deadline);
     }
   } catch (error) {
-    postMessage({ type: "error", id: job.id, section: viewJobs[0] ? "map" : "search", message: String(error) });
+    const section = viewJobs[0] ? "map" : featureJob ? "features" : "search";
+    postMessage({ type: "error", id: job.id, section, message: String(error) });
     if (viewJobs[0]) viewJobs = [];
+    else if (featureJob) featureJob = null;
     else search = null;
   }
-  if (viewJobs.length || search) schedule();
+  if (viewJobs.length || featureJob || search) schedule();
+}
+
+function featuresSlice(job, deadline) {
+  selectSeed(job.seed);
+  do {
+    const { done, value } = job.iterator.next();
+    if (done) {
+      postMessage({ type: "features", id: job.id, points: job.points, hidden: job.hidden });
+      featureJob = null;
+      return;
+    }
+    if (value) job.points.push(value);
+  } while (performance.now() < deadline);
+}
+
+async function openFeatures(data) {
+  const ticket = ++featureVersion;
+  featureJob = null;
+  try {
+    const load = async path => {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error("Слой объектов недоступен");
+      return response.json();
+    };
+    featureSources ??= Promise.all([
+      import("./features.js"), load("./feature-settings.json"), load("./biomes.json"),
+    ]);
+    const [module, settings, names] = await featureSources;
+    if (ticket !== featureVersion) return;
+    const clipped = { ...data, left: Math.max(-edge, data.left), right: Math.min(edge, data.right),
+      top: Math.max(-edge, data.top), bottom: Math.min(edge, data.bottom) };
+    const request = module.prepareFeatures(clipped);
+    featureJob = { id: data.id, seed: data.seed, points: [], hidden: request.hidden,
+      iterator: module.featurePoints(request, settings, predict, id => names[id]?.name) };
+    schedule();
+  } catch (error) {
+    if (ticket === featureVersion) postMessage({
+      type: "error", section: "features", id: data.id, message: String(error),
+    });
+  }
 }
 
 function saved(headers, x, z) {
@@ -176,12 +223,18 @@ async function getCandidates(query, threshold) {
 let searchVersion = 0;
 onmessage = async ({ data }) => {
   if (data.type === "map") {
+    if (featureJob && featureJob.seed !== data.seed) {
+      featureJob = null;
+      featureVersion++;
+    }
     if (search && search.seed !== data.seed) {
       search = null;
       searchVersion++;
     }
     viewJobs = [rendering(data, data.step * 2), rendering(data, data.step)];
     schedule();
+  } else if (data.type === "features") {
+    openFeatures(data);
   } else if (data.type === "cancel") {
     searchVersion++;
     search = null;

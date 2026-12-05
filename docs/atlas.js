@@ -1,3 +1,6 @@
+import { defaultLayers, layers, structureLayers } from "./features.js";
+import { readLevel } from "./save-meta.js";
+
 const $ = id => document.getElementById(id);
 const canvas = $("map");
 const context = canvas.getContext("2d", { alpha: false });
@@ -6,6 +9,8 @@ const raster = buffer.getContext("2d");
 const edge = 29_999_984;
 const seedExample = "-558190010725359702";
 const tags = new URLSearchParams(location.hash.slice(1));
+const selectedLayers = new Set((tags.has("layers") ? tags.get("layers").split(",") : defaultLayers)
+  .filter(layer => Object.hasOwn(layers, layer)));
 const initialSeed = tags.get("seed");
 const minScale = .2;
 const maxScale = 16_384;
@@ -19,8 +24,13 @@ let view = {
 let palette = {};
 const colors = new Map();
 let mapId = 0;
+let featureId = 0;
 let searchId = 0;
 let lastFrame;
+let signs = [];
+let gridSigns = new Map();
+let levelInfo;
+let levelVersion = 0;
 let marker;
 let gesture;
 let hoverPoint;
@@ -102,6 +112,89 @@ function describe({ x, z }) {
   return `X ${format.format(x)}   Z ${format.format(z)}${type}`;
 }
 
+function structuresAllowed() {
+  return !levelInfo || levelInfo.mapFeatures
+    && (!levelInfo.generator || levelInfo.generator.toUpperCase() === "RWG2_CONTINENTS");
+}
+
+function activeLayer(kind) {
+  return selectedLayers.has(kind) && (!structureLayers.has(kind) || structuresAllowed());
+}
+
+function mapSigns() {
+  if (!levelInfo || !activeLayer("spawn")) return signs;
+  return [...signs, { kind: "spawn", x: levelInfo.x, z: levelInfo.z }];
+}
+
+function describeSign(item) {
+  const { name, note } = layers[item.kind];
+  return `${name} · X ${format.format(item.x)}  Z ${format.format(item.z)} · ${note}`;
+}
+
+function signAt(px, py) {
+  let closest, best = 12 * 12;
+  for (const sign of mapSigns()) {
+    if (!activeLayer(sign.kind)) continue;
+    const position = screen(sign.x, sign.z);
+    const distance = (position.x - px) ** 2 + (position.y - py) ** 2;
+    if (distance < best) {
+      closest = sign;
+      best = distance;
+    }
+  }
+  if (closest) return closest;
+  const { x, z } = world(px, py);
+  return gridSigns.get(`${x >> 4},${z >> 4}`)?.find(sign => activeLayer(sign.kind));
+}
+
+function hoverLabel(point) {
+  if (!point) return marker?.kind ? describeSign(marker)
+    : marker ? describe(marker) : "Наведите курсор на карту, чтобы увидеть биом.";
+  const sign = signAt(point.x, point.y);
+  return sign ? describeSign(sign) : describe(world(point.x, point.y));
+}
+
+function drawFeatures(width, height) {
+  const block = 16 / view.scale;
+  for (const entries of gridSigns.values()) {
+    for (const { kind, x, z } of entries) {
+      if (!activeLayer(kind)) continue;
+      const position = screen(x, z);
+      if (position.x < -block || position.y < -block || position.x > width + block || position.y > height + block) continue;
+      if (kind === "slime") {
+        context.fillStyle = "#b4f87b48";
+        context.strokeStyle = "#b4f88dc4";
+        context.lineWidth = 1;
+        const side = Math.max(2, block - 1);
+        context.fillRect(position.x - side / 2, position.y - side / 2, side, side);
+        if (block >= 6) context.strokeRect(position.x - side / 2, position.y - side / 2, side, side);
+      } else {
+        const size = clamp(block * .17, 1.4, 4);
+        context.fillStyle = "#7ee4ea";
+        context.fillRect(position.x - size / 2, position.y - size / 2, size, size);
+      }
+    }
+  }
+  for (const sign of mapSigns()) {
+    if (!activeLayer(sign.kind)) continue;
+    const { x, y } = screen(sign.x, sign.z);
+    if (x < -14 || y < -14 || x > width + 14 || y > height + 14) continue;
+    const { color, glyph } = layers[sign.kind];
+    context.beginPath();
+    context.arc(x, y, 10, 0, Math.PI * 2);
+    context.fillStyle = "#16262b";
+    context.fill();
+    context.strokeStyle = color;
+    context.lineWidth = 1.6;
+    context.stroke();
+    context.fillStyle = color;
+    context.font = "700 14px ui-monospace, monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(glyph, x, y + .5);
+  }
+}
+
 function draw() {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -120,6 +213,7 @@ function draw() {
     const size = lastFrame.step / view.scale;
     context.drawImage(buffer, position.x, position.y, size * lastFrame.width, size * lastFrame.height);
   }
+  drawFeatures(width, height);
   if (marker) {
     const position = screen(marker.x, marker.z);
     context.beginPath();
@@ -140,13 +234,13 @@ function draw() {
   const line = document.createElement("span");
   line.style.width = `${length / view.scale}px`;
   ruler.replaceChildren(line, document.createTextNode(`${format.format(length)} бл.`));
-  if (hoverPoint) $("hover").textContent = describe(world(hoverPoint.x, hoverPoint.y));
-  else $("hover").textContent = marker ? describe(marker) : "Наведите курсор на карту, чтобы увидеть биом.";
+  $("hover").textContent = hoverLabel(hoverPoint);
 }
 
 function hashUrl() {
   return new URL("#" + new URLSearchParams({
     seed: view.seed, x: Math.round(view.x), z: Math.round(view.z), scale: Number(view.scale.toFixed(5)),
+    layers: [...selectedLayers].join(","),
   }), location.href);
 }
 
@@ -162,8 +256,36 @@ function scheduleMap() {
     $("map-status").textContent = "Расчёт биомов…";
     worker.postMessage({ type: "map", id, seed: view.seed, step,
       left: first.x, top: first.z, right: last.x + 1, bottom: last.z + 1 });
+    askFeatures(first, last);
     history.replaceState(null, "", hashUrl());
   }, 65);
+}
+
+function askFeatures(first = world(0, 0), last = world(canvas.clientWidth, canvas.clientHeight)) {
+  if (!worker) return;
+  worker.postMessage({ type: "features", id: ++featureId, seed: view.seed,
+    layers: [...selectedLayers].filter(layer => layer !== "spawn" && activeLayer(layer)),
+    left: first.x, top: first.z, right: last.x, bottom: last.z });
+  history.replaceState(null, "", hashUrl());
+}
+
+function featuresData(data) {
+  if (data.id !== featureId) return;
+  signs = [];
+  gridSigns = new Map();
+  for (const item of data.points) {
+    if (item.kind === "slime" || item.kind === "ore") {
+      const key = `${item.x >> 4},${item.z >> 4}`;
+      if (!gridSigns.has(key)) gridSigns.set(key, []);
+      gridSigns.get(key).push(item);
+    } else {
+      signs.push(item);
+    }
+  }
+  $("layer-status").textContent = data.hidden.length
+    ? `Увеличьте масштаб: ${data.hidden.map(id => layers[id].name.toLowerCase()).join(", ")}.`
+    : "";
+  draw();
 }
 
 function mapData(data) {
@@ -229,16 +351,16 @@ function cancel() {
   $("search-status").textContent = "Поиск отменён.";
 }
 
-$("navigation").addEventListener("submit", event => {
-  event.preventDefault();
-  const seed = normalizeSeed($("seed").value.trim());
-  if (seed === null || !/^-?\d+$/.test($("x").value) || !/^-?\d+$/.test($("z").value)) {
-    $("map-status").textContent = "Введите 64-битный целый сид и целые X/Z.";
-    return;
-  }
+function navigate(seed, x, z) {
   if (seed !== view.seed) {
     if (searching) cancel();
     marker = lastFrame = undefined;
+    signs = [];
+    gridSigns = new Map();
+    featureId++;
+    levelInfo = undefined;
+    $("level").value = "";
+    $("level-status").textContent = "Откройте level.dat для точного спавна.";
     $("copy").disabled = true;
     $("results").replaceChildren();
     regionVersion++;
@@ -247,9 +369,20 @@ $("navigation").addEventListener("submit", event => {
     hasRegionFolder = false;
     $("regions").value = "";
   }
-  view = { ...view, seed, x: coordinate($("x").value), z: coordinate($("z").value) };
+  view = { ...view, seed, x, z };
   centerFields();
   scheduleMap();
+}
+
+$("navigation").addEventListener("submit", event => {
+  event.preventDefault();
+  const seed = normalizeSeed($("seed").value.trim());
+  if (seed === null || !/^-?\d+$/.test($("x").value) || !/^-?\d+$/.test($("z").value)) {
+    $("map-status").textContent = "Введите 64-битный целый сид и целые X/Z.";
+    return;
+  }
+  levelVersion++;
+  navigate(seed, coordinate($("x").value), coordinate($("z").value));
 });
 
 canvas.addEventListener("pointerdown", event => {
@@ -260,7 +393,7 @@ canvas.addEventListener("pointerdown", event => {
 canvas.addEventListener("pointermove", event => {
   hoverPoint = point(event);
   if (!gesture) {
-    $("hover").textContent = describe(world(hoverPoint.x, hoverPoint.y));
+    $("hover").textContent = hoverLabel(hoverPoint);
     return;
   }
   const dx = hoverPoint.x - gesture.x, dy = hoverPoint.y - gesture.y;
@@ -274,7 +407,7 @@ canvas.addEventListener("pointermove", event => {
 canvas.addEventListener("pointerup", event => {
   if (gesture && !gesture.dragged) {
     const { x, y } = point(event);
-    mark(world(x, y));
+    mark(signAt(x, y) ?? world(x, y));
   }
   gesture = null;
 });
@@ -311,6 +444,67 @@ async function copy(text) {
 }
 $("share").addEventListener("click", () => copy(hashUrl().href));
 $("copy").addEventListener("click", () => { if (marker) copy(`${marker.x}, ${marker.z}`); });
+
+function drawLayerControls() {
+  $("layers").replaceChildren(...Object.entries(layers).map(([id, layer]) => {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    const text = document.createElement("span");
+    const glyph = document.createElement("i");
+    label.className = "layer-toggle";
+    label.title = layer.note;
+    label.style.setProperty("--swatch", layer.color);
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedLayers.has(id);
+    checkbox.dataset.layer = id;
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedLayers.add(id);
+      else selectedLayers.delete(id);
+      draw();
+      askFeatures();
+    });
+    glyph.textContent = layer.glyph;
+    glyph.setAttribute("aria-hidden", "true");
+    text.append(glyph, document.createTextNode(layer.name));
+    label.append(checkbox, text);
+    return label;
+  }));
+}
+
+$("layers-all").addEventListener("click", () => {
+  for (const id of Object.keys(layers)) selectedLayers.add(id);
+  drawLayerControls();
+  draw();
+  askFeatures();
+});
+$("layers-none").addEventListener("click", () => {
+  selectedLayers.clear();
+  drawLayerControls();
+  draw();
+  askFeatures();
+});
+$("choose-level").addEventListener("click", () => $("level").click());
+$("level").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const version = ++levelVersion;
+  try {
+    const level = await readLevel(file);
+    if (version !== levelVersion) return;
+    navigate(level.seed, clamp(level.x, -edge, edge), clamp(level.z, -edge, edge));
+    levelInfo = level;
+    selectedLayers.add("spawn");
+    drawLayerControls();
+    mark({ kind: "spawn", x: level.x, z: level.z });
+    $("level-status").textContent = structuresAllowed()
+      ? "Сид и точный спавн прочитаны локально."
+      : "Спавн прочитан. Прогноз части строений отключён.";
+  } catch (error) {
+    if (version === levelVersion) $("level-status").textContent = error.message || "Не удалось прочитать level.dat.";
+  } finally {
+    if (version === levelVersion) $("level").value = "";
+  }
+});
 
 $("choose-regions").addEventListener("click", () => $("regions").click());
 $("regions").addEventListener("change", async event => {
@@ -395,6 +589,7 @@ function searchData(data) {
 
 async function boot() {
   centerFields();
+  drawLayerControls();
   try {
     const response = await fetch("./biomes.json");
     if (!response.ok) throw new Error("Таблица биомов недоступна");
@@ -402,9 +597,13 @@ async function boot() {
     worker = new Worker("./atlas-worker.js");
     worker.addEventListener("message", ({ data }) => {
       if (data.type === "map") mapData(data);
+      else if (data.type === "features") featuresData(data);
       else if (data.type === "search") searchData(data);
       else if (data.type === "error" && data.section === "map" && data.id === mapId) {
         $("map-status").textContent = "Ошибка расчёта карты.";
+        console.error(data.message);
+      } else if (data.type === "error" && data.section === "features" && data.id === featureId) {
+        $("layer-status").textContent = "Не удалось рассчитать объекты.";
         console.error(data.message);
       } else if (data.type === "error" && data.section === "search" && data.id === searchId) {
         cancel();

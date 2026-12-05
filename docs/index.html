@@ -45,6 +45,18 @@
       <p class="map-hint">Перетаскивание перемещает карту, колесо меняет масштаб, щелчок ставит метку.</p>
     </section>
     <aside class="sidebar">
+      <details class="panel feature-panel" open>
+        <summary>Объекты на карте</summary>
+        <div id="layers" class="layers" aria-label="Слои объектов"></div>
+        <div class="layer-actions">
+          <button type="button" class="quiet" id="layers-all">Все</button>
+          <button type="button" class="quiet" id="layers-none">Снять</button>
+          <button type="button" class="quiet" id="choose-level">Открыть level.dat</button>
+        </div>
+        <input type="file" id="level" accept=".dat" hidden>
+        <p id="level-status" class="note">Откройте level.dat для точного спавна.</p>
+        <p id="layer-status" class="note" role="status"></p>
+      </details>
       <section class="panel">
         <h2>Найти блок</h2>
         <form id="search">

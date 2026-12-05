@@ -52,6 +52,18 @@ canvas:active { cursor: grabbing; }
 .sidebar { display: grid; align-content: start; gap: 12px; }
 .panel { padding: 15px; }
 .panel h2 { font-size: 17px; margin: 0 0 12px; }
+.feature-panel summary { font-size: 17px; font-weight: 650; cursor: pointer; }
+.layers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 9px; }
+.layer-toggle { position: relative; }
+.layer-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.layer-toggle span { display: flex; align-items: center; gap: 6px; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font-size: 12px; cursor: pointer; }
+.layer-toggle span i { font: 700 16px/1 ui-monospace, monospace; color: var(--swatch); width: 15px; flex: none; text-align: center; }
+.layer-toggle input:checked + span { background: #243932; border-color: #63877a; color: #f0fff8; }
+.layer-toggle input:focus-visible + span { outline: 2px solid #aff1d5; outline-offset: 2px; }
+.layer-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.layer-actions button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.feature-panel .note { margin-block: 6px 1px; }
+#layer-status:empty { display: none; }
 .fields { margin-top: 10px; }
 .fields label { flex: 1; min-width: 0; }
 .folder { display: inline-flex; align-items: center; margin-top: 12px; color: var(--text); }

@@ -2,7 +2,9 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import gzip
 import re
+import struct
 import tempfile
 from threading import Thread
 import sys
@@ -38,9 +40,24 @@ def main(executable, capture_path):
             page.locator("#legend li").first.wait_for(timeout=45_000)
             page.wait_for_function("document.querySelector('#map-status').textContent === ''", timeout=45_000)
             assert page.locator("#seed").input_value() == "-558190010725359702"
-            page.screenshot(path=capture_path)
+            assert page.locator("[data-layer=village]").is_checked()
+            page.locator("#layers-none").click()
+            assert not page.locator("#layers input:checked").count()
+            page.locator("#layers-all").click()
+            assert page.locator("#layers input:checked").count() == 7
+            page.locator("#layers-none").click()
+            page.locator("[data-layer=village] + span").click()
+            assert page.locator("[data-layer=village]").is_checked()
+            page.locator("[data-layer=stronghold] + span").click()
+            page.locator("[data-layer=portal] + span").click()
             canvas = page.locator("#map").bounding_box()
             cx, cy = canvas["x"] + canvas["width"] / 2, canvas["y"] + canvas["height"] / 2
+            page.mouse.move(cx - 1032 / 5, cy - 264 / 5)
+            page.wait_for_function("document.querySelector('#hover').textContent.includes('Крепости')", timeout=20_000)
+            page.mouse.click(cx - 1032 / 5, cy - 264 / 5)
+            assert page.locator("#copy").is_enabled()
+            page.mouse.move(canvas["x"] - 3, canvas["y"] - 3)
+            page.screenshot(path=capture_path)
             page.mouse.click(cx, cy)
             assert page.locator("#copy").is_enabled()
             page.mouse.move(cx, cy)
@@ -78,10 +95,32 @@ def main(executable, capture_path):
                 assert f"X {x} · Z {z} ·" not in page.locator("#results").inner_text()
             page.set_viewport_size({"width": 390, "height": 800})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            with tempfile.TemporaryDirectory() as temp:
+                def name(key):
+                    return struct.pack(">H", len(key)) + key.encode()
+
+                def tag(kind, key, payload):
+                    return bytes([kind]) + name(key) + payload
+
+                level = Path(temp, "level.dat")
+                nbt = b"\x0a\x00\x00" + tag(10, "Data",
+                    tag(4, "RandomSeed", struct.pack(">q", -123456789))
+                    + tag(3, "SpawnX", struct.pack(">i", -125))
+                    + tag(3, "SpawnZ", struct.pack(">i", 231))
+                    + tag(1, "MapFeatures", b"\0")
+                    + tag(8, "generatorName", name("RWG2_CONTINENTS")) + b"\0") + b"\0"
+                level.write_bytes(gzip.compress(nbt))
+                page.locator("#level").set_input_files(level)
+                page.wait_for_function("document.querySelector('#level-status').textContent.includes('отключён')")
+                assert page.locator("#seed").input_value() == "-123456789"
+                assert page.locator("#x").input_value() == "-125"
+                assert page.locator("#z").input_value() == "231"
+                assert page.locator("[data-layer=spawn]").is_checked()
+                assert page.locator("#copy").is_enabled()
             assert not errors, errors
             browser.close()
         server.shutdown()
-    print("PASS: prefixed URLs, atlas, drag, zoom, seed navigation, offline block search, Anvil header filter, marker and mobile layout")
+    print("PASS: prefixed URLs, atlas, drag, zoom, seed navigation, structure layers, local level.dat spawn, block search, Anvil header filter and mobile layout")
 
 
 if __name__ == "__main__":
